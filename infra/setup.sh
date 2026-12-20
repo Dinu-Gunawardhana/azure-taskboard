@@ -4,14 +4,12 @@
 #   bash infra/setup.sh
 # It creates:
 #   1. a Resource Group           (a folder that holds all your Azure resources)
-#   2. an Azure Container Registry (a private place to store Docker images)
-#   3. a Container Apps environment + Container App (where the container runs)
-#   4. a Service Principal         (a "robot login" GitHub Actions uses)
+#   2. a Container Apps environment + Container App (where the container runs)
+#   3. a Service Principal         (a "robot login" GitHub Actions uses)
 set -euo pipefail
 
 RESOURCE_GROUP=rg-taskboard
-LOCATION=southeastasia                  # pick a region near you
-ACR_NAME=taskboard$RANDOM               # must be globally unique, letters+numbers only
+LOCATION=koreacentral                   # must be a region your subscription allows
 ENVIRONMENT=taskboard-env
 CONTAINER_APP=taskboard-app
 
@@ -19,22 +17,18 @@ echo ">> Registering Azure providers (first time only, can take a few minutes)"
 az provider register --namespace Microsoft.CloudShell --wait
 az provider register --namespace Microsoft.App --wait
 az provider register --namespace Microsoft.OperationalInsights --wait
-az provider register --namespace Microsoft.ContainerRegistry --wait
 az extension add --name containerapp --upgrade --only-show-errors
 
 echo ">> Creating resource group"
 az group create -n "$RESOURCE_GROUP" -l "$LOCATION" -o none
-
-echo ">> Creating container registry $ACR_NAME"
-az acr create -n "$ACR_NAME" -g "$RESOURCE_GROUP" --sku Basic --admin-enabled true -o none
 
 echo ">> Creating Container Apps environment"
 az containerapp env create -n "$ENVIRONMENT" -g "$RESOURCE_GROUP" -l "$LOCATION" -o none
 
 echo ">> Creating the Container App"
 # It starts with Microsoft's sample image. Your own image is built and
-# deployed by GitHub Actions on the next push (student subscriptions
-# don't allow building images inside Azure with "az acr build").
+# deployed by GitHub Actions on the next push. Images are stored in
+# GitHub Container Registry (ghcr.io), which is free.
 az containerapp create \
   -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --environment "$ENVIRONMENT" \
   --image mcr.microsoft.com/k8se/quickstart:latest \
@@ -42,11 +36,6 @@ az containerapp create \
   --min-replicas 0 --max-replicas 1 \
   --cpu 0.25 --memory 0.5Gi \
   --env-vars APP_ENV=azure-production APP_VERSION=initial -o none
-
-echo ">> Letting the Container App pull images from your registry"
-ACR_PASSWORD=$(az acr credential show -n "$ACR_NAME" --query "passwords[0].value" -o tsv)
-az containerapp registry set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
-  --server "$ACR_NAME.azurecr.io" --username "$ACR_NAME" --password "$ACR_PASSWORD" -o none
 
 URL=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
       --query properties.configuration.ingress.fqdn -o tsv)
@@ -56,9 +45,6 @@ SUB_ID=$(az account show --query id -o tsv)
 SP=$(az ad sp create-for-rbac --name "github-taskboard" --role contributor \
      --scopes "/subscriptions/$SUB_ID/resourceGroups/$RESOURCE_GROUP" \
      --query "{clientId:appId, clientSecret:password, tenantId:tenant}" -o json)
-SP_ID=$(echo "$SP" | python3 -c 'import json,sys;print(json.load(sys.stdin)["clientId"])')
-ACR_ID=$(az acr show -n "$ACR_NAME" --query id -o tsv)
-az role assignment create --assignee "$SP_ID" --role AcrPush --scope "$ACR_ID" -o none
 
 cat <<DONE
 
@@ -68,11 +54,7 @@ cat <<DONE
 ============================================================
 Now in GitHub: repo > Settings > Secrets and variables > Actions
 
-1) Variables tab  > New repository variable
-     Name:  ACR_NAME
-     Value: $ACR_NAME
-
-2) Secrets tab    > New repository secret
+Secrets tab    > New repository secret
      Name:  AZURE_CREDENTIALS
      Value: (copy everything between the lines)
 ------------------------------------------------------------

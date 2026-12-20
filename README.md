@@ -13,7 +13,7 @@ A small **Docker** app deployed to **Microsoft Azure** through a **GitHub Action
  You write code ──git push──▶ GitHub ──triggers──▶ GitHub Actions (CI/CD pipeline)
                                                      1. run tests
                                                      2. build Docker image
-                                                     3. push image ──▶ Azure Container Registry
+                                                     3. push image ──▶ GitHub Container Registry (ghcr.io)
                                                      4. tell Azure ──▶ Azure Container Apps runs the new image
                                                                                 │
                                          Prometheus scrapes /metrics ◀──────────┘
@@ -27,7 +27,7 @@ A small **Docker** app deployed to **Microsoft Azure** through a **GitHub Action
 | **Docker image** | Your app + Node.js + libraries packed into one file | A sealed lunch box with everything inside |
 | **Container** | A running copy of an image | Opening the lunch box and eating |
 | **Dockerfile** | The recipe that builds the image | The recipe card |
-| **Container registry (ACR)** | Online storage for images | A warehouse for lunch boxes |
+| **Container registry (ghcr.io)** | Online storage for images | A warehouse for lunch boxes |
 | **Azure Container Apps** | Azure service that runs containers and gives you a public URL | A restaurant that serves your lunch box to customers |
 | **CI (Continuous Integration)** | Automatically test every code change | A teacher checking every homework |
 | **CD (Continuous Deployment)** | Automatically ship code that passed the tests | Delivery van that leaves as soon as food is approved |
@@ -140,9 +140,11 @@ Stop everything with `Ctrl+C`, then `docker compose down`.
    bash infra/setup.sh
    ```
    It takes 5–10 minutes. Read the script while it runs – each step is commented.
+   If you get a "RequestDisallowedByAzure" region error, list your allowed regions with
+   `az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o tsv`
+   and change `LOCATION=` at the top of the script.
 4. At the end it prints:
-   - your **live URL** (open it – your app is on the internet! 🎉)
-   - an `ACR_NAME` value
+   - your **Container App URL** (a Microsoft sample page until the pipeline deploys your app)
    - a block of JSON for `AZURE_CREDENTIALS`
 
 > If the service-principal step fails with "insufficient privileges", your university's Azure directory blocks it. Ask your lecturer/IT, or create the service principal in the Azure Portal under *Microsoft Entra ID → App registrations*.
@@ -150,10 +152,10 @@ Stop everything with `Ctrl+C`, then `docker compose down`.
 ## Part 6 – Connect GitHub Actions to Azure (CD)
 
 1. GitHub repo → **Settings → Secrets and variables → Actions**.
-2. **Variables** tab → *New repository variable* → name `ACR_NAME`, value from step 5.
-3. **Secrets** tab → *New repository secret* → name `AZURE_CREDENTIALS`, paste the JSON.
+2. **Secrets** tab → *New repository secret* → name `AZURE_CREDENTIALS`, paste the JSON.
    (Secrets are encrypted; never commit passwords into code.)
-4. **Settings → Environments → New environment** → name it `production` (optional: add yourself as a required reviewer to approve each deploy).
+3. **Settings → Environments → New environment** → name it `production` (optional: add yourself as a required reviewer to approve each deploy).
+4. Run the pipeline once (Actions → CI/CD → Run workflow). The image is pushed to **Packages** on your GitHub profile. Open the package → *Package settings* → *Change visibility* → **Public**, so Azure can download it, then run the workflow again.
 5. Read `.github/workflows/ci-cd.yml` – each step is commented.
 
 ## Part 7 – See CI/CD in action
@@ -179,7 +181,7 @@ Stop everything with `Ctrl+C`, then `docker compose down`.
 ```bash
 bash infra/cleanup.sh
 ```
-Container Apps with `min-replicas 0` cost almost nothing when idle, but the registry (ACR Basic) costs about USD 5/month, so delete it when your project is marked.
+Container Apps with `min-replicas 0` cost almost nothing when idle, and GitHub Container Registry is free for public images, but delete everything when your project is marked.
 
 ---
 
@@ -196,7 +198,7 @@ Container Apps with `min-replicas 0` cost almost nothing when idle, but the regi
 | Problem | Fix |
 |---|---|
 | `port is already allocated` | Something else uses port 3000; stop it or use `-p 3005:3000` |
-| Deploy job: `ACR_NAME` empty | You missed the **Variable** in Part 6 step 2 |
+| Deploy fails with "Authentication failed when pulling" | Make the ghcr.io package **Public** (Part 6 step 4) |
 | Deploy job: login failed | `AZURE_CREDENTIALS` JSON pasted wrong, so copy it again including `{ }` |
 | Azure URL shows "Stream timeout" first time | `min-replicas 0` means the app sleeps; first request wakes it (~10 s) |
 | Grafana shows "No data" | Wait 30 s, click around the app, and check Prometheus → *Status → Targets* is UP |

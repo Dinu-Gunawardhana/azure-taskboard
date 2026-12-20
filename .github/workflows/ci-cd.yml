@@ -1,7 +1,7 @@
 # CI/CD pipeline. GitHub runs this automatically:
 #  - on every pull request: run the tests (CI)
 #  - on every push to main: test, build the Docker image, push it to
-#    Azure Container Registry, and deploy it to Azure Container Apps (CD)
+#    GitHub Container Registry (ghcr.io), and deploy it to Azure Container Apps (CD)
 name: CI/CD
 
 on:
@@ -13,7 +13,6 @@ on:
 env:
   # Change these to the names you used in infra/setup.sh
   RESOURCE_GROUP: rg-taskboard
-  ACR_NAME: ${{ vars.ACR_NAME }}          # set in repo Settings > Variables
   CONTAINER_APP: taskboard-app
   IMAGE_NAME: taskboard
 
@@ -38,20 +37,29 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      packages: write                 # lets the job push to GitHub Container Registry
     steps:
       - uses: actions/checkout@v4
+
+      - name: Work out the image name
+        run: |
+          # ghcr.io needs lower-case names
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${{ github.sha }}" >> "$GITHUB_ENV"
+
+      - name: Build and push image to GitHub Container Registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t "$IMAGE" .
+          docker push "$IMAGE"
 
       - name: Log in to Azure
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Build and push image to Azure Container Registry
-        run: |
-          IMAGE=${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          az acr login --name ${{ env.ACR_NAME }}
-          docker build -t "$IMAGE" .
-          docker push "$IMAGE"
 
       - name: Deploy new image to Azure Container Apps
         run: |
@@ -60,8 +68,8 @@ jobs:
           az containerapp update \
             --name ${{ env.CONTAINER_APP }} \
             --resource-group ${{ env.RESOURCE_GROUP }} \
-            --image ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }} \
-            --set-env-vars APP_ENV=azure-production APP_VERSION=${{ github.sha }}
+            --image "$IMAGE" \
+            --set-env-vars APP_ENV=azure-production APP_VERSION=${{ github.sha }} -o none
 
       - name: Smoke test the live app
         run: |
