@@ -1,0 +1,73 @@
+# CI/CD pipeline. GitHub runs this automatically:
+#  - on every pull request: run the tests (CI)
+#  - on every push to main: test, build the Docker image, push it to
+#    Azure Container Registry, and deploy it to Azure Container Apps (CD)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:   # adds a "Run workflow" button in the Actions tab
+
+env:
+  # Change these to the names you used in infra/setup.sh
+  RESOURCE_GROUP: rg-taskboard
+  ACR_NAME: ${{ vars.ACR_NAME }}          # set in repo Settings > Variables
+  CONTAINER_APP: taskboard-app
+  IMAGE_NAME: taskboard
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Also check the Docker image builds (without pushing it anywhere)
+      - run: docker build -t ${{ env.IMAGE_NAME }}:test .
+
+  deploy:
+    name: Build, push and deploy to Azure
+    needs: test                       # only runs if tests passed
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Build and push image to Azure Container Registry
+        run: |
+          IMAGE=${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          az acr login --name ${{ env.ACR_NAME }}
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy new image to Azure Container Apps
+        run: |
+          az containerapp update \
+            --name ${{ env.CONTAINER_APP }} \
+            --resource-group ${{ env.RESOURCE_GROUP }} \
+            --image ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            --set-env-vars APP_ENV=azure-production APP_VERSION=${{ github.sha }}
+
+      - name: Smoke test the live app
+        run: |
+          URL=$(az containerapp show -n ${{ env.CONTAINER_APP }} -g ${{ env.RESOURCE_GROUP }} \
+                --query properties.configuration.ingress.fqdn -o tsv)
+          echo "App URL: https://$URL"
+          for i in 1 2 3 4 5 6; do
+            curl -fsS "https://$URL/health" && exit 0
+            sleep 10
+          done
+          echo "Health check failed" && exit 1

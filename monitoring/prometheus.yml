@@ -1,0 +1,15 @@
+# Prometheus visits each "target" every 15s and stores its /metrics numbers.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: task-board-local
+    static_configs:
+      - targets: ["app:3000"]   # "app" is the service name in docker-compose
+
+  # Uncomment after deploying to Azure to also watch the cloud copy.
+  # Replace the host with your Container App URL (without https://).
+  # - job_name: task-board-azure
+  #   scheme: https
+  #   static_configs:
+  #     - targets: ["YOUR-APP.azurecontainerapps.io"]

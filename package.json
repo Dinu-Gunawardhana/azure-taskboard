@@ -1,0 +1,15 @@
+{
+  "name": "azure-container-app",
+  "version": "1.0.0",
+  "description": "A small containerised task board deployed to Azure with GitHub Actions and monitored with Grafana",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "prom-client": "^15.1.3"
+  }
+}

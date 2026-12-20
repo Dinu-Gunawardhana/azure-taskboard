@@ -1,0 +1,38 @@
+# Runs the whole stack on your own computer with one command:
+#   docker compose up --build
+# App:        http://localhost:3000
+# Prometheus: http://localhost:9090
+# Grafana:    http://localhost:3001  (login admin / admin)
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      APP_ENV: docker-local
+      APP_VERSION: local-build
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      # Lets you view dashboards without logging in (fine for local learning only)
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
