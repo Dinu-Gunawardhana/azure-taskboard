@@ -15,7 +15,8 @@ ACR_NAME=taskboard$RANDOM               # must be globally unique, letters+numbe
 ENVIRONMENT=taskboard-env
 CONTAINER_APP=taskboard-app
 
-echo ">> Registering Azure providers (first time only, can take a minute)"
+echo ">> Registering Azure providers (first time only, can take a few minutes)"
+az provider register --namespace Microsoft.CloudShell --wait
 az provider register --namespace Microsoft.App --wait
 az provider register --namespace Microsoft.OperationalInsights --wait
 az provider register --namespace Microsoft.ContainerRegistry --wait
@@ -27,23 +28,25 @@ az group create -n "$RESOURCE_GROUP" -l "$LOCATION" -o none
 echo ">> Creating container registry $ACR_NAME"
 az acr create -n "$ACR_NAME" -g "$RESOURCE_GROUP" --sku Basic --admin-enabled true -o none
 
-echo ">> Building the first image inside Azure (no Docker needed on your PC)"
-az acr build -r "$ACR_NAME" -t taskboard:initial .
-
 echo ">> Creating Container Apps environment"
 az containerapp env create -n "$ENVIRONMENT" -g "$RESOURCE_GROUP" -l "$LOCATION" -o none
 
 echo ">> Creating the Container App"
-ACR_PASSWORD=$(az acr credential show -n "$ACR_NAME" --query "passwords[0].value" -o tsv)
+# It starts with Microsoft's sample image. Your own image is built and
+# deployed by GitHub Actions on the next push (student subscriptions
+# don't allow building images inside Azure with "az acr build").
 az containerapp create \
   -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --environment "$ENVIRONMENT" \
-  --image "$ACR_NAME.azurecr.io/taskboard:initial" \
-  --registry-server "$ACR_NAME.azurecr.io" \
-  --registry-username "$ACR_NAME" --registry-password "$ACR_PASSWORD" \
-  --target-port 3000 --ingress external \
+  --image mcr.microsoft.com/k8se/quickstart:latest \
+  --target-port 80 --ingress external \
   --min-replicas 0 --max-replicas 1 \
   --cpu 0.25 --memory 0.5Gi \
   --env-vars APP_ENV=azure-production APP_VERSION=initial -o none
+
+echo ">> Letting the Container App pull images from your registry"
+ACR_PASSWORD=$(az acr credential show -n "$ACR_NAME" --query "passwords[0].value" -o tsv)
+az containerapp registry set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+  --server "$ACR_NAME.azurecr.io" --username "$ACR_NAME" --password "$ACR_PASSWORD" -o none
 
 URL=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
       --query properties.configuration.ingress.fqdn -o tsv)
@@ -60,7 +63,8 @@ az role assignment create --assignee "$SP_ID" --role AcrPush --scope "$ACR_ID" -
 cat <<DONE
 
 ============================================================
- Done! Your app is live at: https://$URL
+ Done! Your Container App URL: https://$URL
+ (It shows a Microsoft sample page until GitHub Actions deploys your app.)
 ============================================================
 Now in GitHub: repo > Settings > Secrets and variables > Actions
 

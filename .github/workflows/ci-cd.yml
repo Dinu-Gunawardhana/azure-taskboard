@@ -55,6 +55,8 @@ jobs:
 
       - name: Deploy new image to Azure Container Apps
         run: |
+          # Our app listens on port 3000
+          az containerapp ingress update -n ${{ env.CONTAINER_APP }} -g ${{ env.RESOURCE_GROUP }} --target-port 3000 -o none
           az containerapp update \
             --name ${{ env.CONTAINER_APP }} \
             --resource-group ${{ env.RESOURCE_GROUP }} \
