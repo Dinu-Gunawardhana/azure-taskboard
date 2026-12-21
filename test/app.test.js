@@ -1,5 +1,3 @@
-// Automated tests. GitHub Actions runs these on every push;
-// if any test fails, the pipeline stops and nothing is deployed.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { createApp } = require('../src/app');

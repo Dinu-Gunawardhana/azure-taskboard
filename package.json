@@ -1,7 +1,7 @@
 {
-  "name": "azure-container-app",
+  "name": "azure-taskboard",
   "version": "1.0.0",
-  "description": "A small containerised task board deployed to Azure with GitHub Actions and monitored with Grafana",
+  "description": "Task board app deployed to Azure Container Apps with GitHub Actions",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

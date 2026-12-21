@@ -1,4 +1,3 @@
-// Front-end code: talks to the Express API with fetch()
 const list = document.getElementById('list');
 const counts = document.getElementById('counts');
 
@@ -37,7 +36,7 @@ async function loadTasks() {
     box.onchange = async () => { await fetch(`/api/tasks/${task.id}`, { method: 'PATCH' }); loadTasks(); };
 
     const text = document.createElement('span');
-    text.textContent = task.title; // textContent is safe against HTML injection
+    text.textContent = task.title;
 
     const del = document.createElement('button');
     del.textContent = '✕';

@@ -5,4 +5,5 @@ npm-debug.log
 test
 monitoring
 infra
-*.md
+README.md
+screenshots

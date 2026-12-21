@@ -1,5 +1,3 @@
-// The web application itself. It is kept separate from server.js so the
-// tests can load the app without opening a network port.
 const express = require('express');
 const path = require('path');
 const os = require('os');
@@ -9,9 +7,9 @@ function createApp() {
   const app = express();
   app.use(express.json());
 
-  // ---------- Monitoring (Prometheus metrics, shown in Grafana) ----------
+  // Prometheus metrics
   const register = new client.Registry();
-  client.collectDefaultMetrics({ register }); // CPU, memory, event loop...
+  client.collectDefaultMetrics({ register });
 
   const httpRequests = new client.Counter({
     name: 'http_requests_total',
@@ -33,7 +31,6 @@ function createApp() {
     registers: [register],
   });
 
-  // Measure every request
   app.use((req, res, next) => {
     const end = httpDuration.startTimer();
     res.on('finish', () => {
@@ -45,7 +42,7 @@ function createApp() {
     next();
   });
 
-  // ---------- A tiny in-memory task board (our "business logic") ----------
+  // Tasks are kept in memory
   let nextId = 1;
   const tasks = [];
   const updateGauge = () => {
@@ -58,7 +55,7 @@ function createApp() {
     updateGauge();
     return task;
   };
-  ['Learn what Docker is', 'Push code to GitHub', 'Deploy to Azure', 'Watch metrics in Grafana']
+  ['Set up the project', 'Write the API', 'Deploy to Azure', 'Add monitoring']
     .forEach(addTask);
 
   app.get('/api/tasks', (req, res) => res.json(tasks));
@@ -87,22 +84,19 @@ function createApp() {
     res.status(204).end();
   });
 
-  // Info shown in the UI header, so you can see WHERE the app is running
   const startedAt = Date.now();
   app.get('/api/info', (req, res) => {
     res.json({
       version: process.env.APP_VERSION || 'local-dev',
       environment: process.env.APP_ENV || 'local',
-      hostname: os.hostname(), // inside Docker this is the container id
+      hostname: os.hostname(),
       node: process.version,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
     });
   });
 
-  // Health check: Azure and Docker call this to know the app is alive
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
-  // Prometheus scrapes this endpoint
   app.get('/metrics', async (req, res) => {
     res.set('Content-Type', register.contentType);
     res.end(await register.metrics());

@@ -1,5 +1,4 @@
 :root {
-  /* Change these 8 colours to re-theme the whole app */
   --bg: #0b1026; --card: #141a3a; --line: #262f5e; --text: #eef0ff;
   --muted: #9aa3cf; --accent: #4f8cff; --accent2: #9b6bff; --ok: #3ddc84; --bad: #ff6b8b;
 }
