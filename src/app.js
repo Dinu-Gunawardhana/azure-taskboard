@@ -2,10 +2,23 @@ const express = require('express');
 const path = require('path');
 const os = require('os');
 const client = require('prom-client');
+const rateLimit = require('express-rate-limit');
 
-function createApp() {
+const MAX_TASKS = 100;
+
+function createApp(options = {}) {
   const app = express();
+  app.set('trust proxy', 1); // Azure sits behind a proxy; needed for per-client rate limits
   app.use(express.json());
+
+  // Limit how often one client can add, change or delete tasks
+  const writeLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: options.rateLimitMax ?? Number(process.env.RATE_LIMIT_MAX || 30),
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'too many requests, try again in a minute' },
+  });
 
   // Prometheus metrics
   const register = new client.Registry();
@@ -32,6 +45,8 @@ function createApp() {
   });
 
   app.use((req, res, next) => {
+    // Don't count monitoring traffic, only real users
+    if (req.path === '/metrics' || req.path === '/health') return next();
     const end = httpDuration.startTimer();
     res.on('finish', () => {
       const route = req.route ? req.baseUrl + req.route.path : 'static';
@@ -60,15 +75,18 @@ function createApp() {
 
   app.get('/api/tasks', (req, res) => res.json(tasks));
 
-  app.post('/api/tasks', (req, res) => {
+  app.post('/api/tasks', writeLimiter, (req, res) => {
     const title = (req.body && typeof req.body.title === 'string') ? req.body.title.trim() : '';
     if (!title || title.length > 200) {
       return res.status(400).json({ error: 'title is required (max 200 characters)' });
     }
+    if (tasks.length >= MAX_TASKS) {
+      return res.status(400).json({ error: `task limit reached (${MAX_TASKS})` });
+    }
     res.status(201).json(addTask(title));
   });
 
-  app.patch('/api/tasks/:id', (req, res) => {
+  app.patch('/api/tasks/:id', writeLimiter, (req, res) => {
     const task = tasks.find((t) => t.id === Number(req.params.id));
     if (!task) return res.status(404).json({ error: 'task not found' });
     task.done = !task.done;
@@ -76,7 +94,7 @@ function createApp() {
     res.json(task);
   });
 
-  app.delete('/api/tasks/:id', (req, res) => {
+  app.delete('/api/tasks/:id', writeLimiter, (req, res) => {
     const i = tasks.findIndex((t) => t.id === Number(req.params.id));
     if (i === -1) return res.status(404).json({ error: 'task not found' });
     tasks.splice(i, 1);

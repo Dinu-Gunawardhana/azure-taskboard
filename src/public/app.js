@@ -55,11 +55,16 @@ document.getElementById('form').onsubmit = async (e) => {
   const input = document.getElementById('title');
   const title = input.value.trim();
   if (!title) return;
-  await fetch('/api/tasks', {
+  const res = await fetch('/api/tasks', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
   });
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({}));
+    counts.textContent = error || 'Could not add task';
+    return;
+  }
   input.value = '';
   loadTasks();
 };

@@ -82,9 +82,14 @@ Azure resources are created once with:
 bash infra/setup.sh
 ```
 
-This creates the resource group, Container Apps environment, Container App and a
-service principal. Add the JSON it prints as a repository secret named
-`AZURE_CREDENTIALS`. After that, every push to `main` deploys automatically.
+This creates the resource group, Container Apps environment, Container App and an
+identity for GitHub Actions. The pipeline signs in to Azure with OpenID Connect (OIDC),
+so no Azure password is stored in GitHub. Add the three values the script prints as
+repository secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`.
+After that, every push to `main` deploys automatically.
+
+After deploying, the pipeline checks that the live app reports the new commit
+version before the run is marked as successful.
 
 To delete everything:
 
@@ -103,11 +108,25 @@ The Grafana dashboard shows:
 - Open and completed tasks
 - Whether the app is up
 
+Requests to `/metrics` and `/health` are not counted, so the graphs only show real traffic.
+
 ![Grafana dashboard](screenshots/grafana.png)
 
 Prometheus scrapes both the local container and the live Azure app:
 
 ![Prometheus targets](screenshots/prometheus.png)
+
+## Limitations
+
+This is a demo project, so a few things are kept simple on purpose:
+
+- **Tasks are stored in memory.** They reset when the app restarts, is redeployed,
+  or scales to zero after being idle. A real app would use a database.
+- **The board is public.** There is no login. To prevent abuse, the board is limited
+  to 100 tasks and each client can make 30 changes per minute.
+- **Monitoring keeps the app awake.** While Prometheus is running locally it scrapes
+  the Azure app every 60 seconds, so the app does not scale to zero. Stop
+  `docker compose` when you are not using it.
 
 ## Project structure
 
