@@ -16,6 +16,7 @@ app is monitored with Prometheus and Grafana.
 - GitHub Actions (CI/CD)
 - GitHub Container Registry
 - Azure Container Apps
+- Terraform (Azure infrastructure as code)
 - Prometheus and Grafana
 
 ## How it works
@@ -91,6 +92,35 @@ After that, every push to `main` deploys automatically.
 After deploying, the pipeline checks that the live app reports the new commit
 version before the run is marked as successful.
 
+### Terraform
+
+The resource group, Container Apps environment and Container App are described as code
+in `infra/terraform`. `setup.sh` creates them the first time, together with the GitHub
+Actions identity. Terraform then imports those same resources, so nothing is created twice.
+
+Run it in Azure Cloud Shell (Bash):
+
+```bash
+cd infra/terraform
+export TF_VAR_subscription_id=$(az account show --query id -o tsv)
+terraform init
+terraform plan -out=taskboard.tfplan
+```
+
+The first plan should say `3 to import, 0 to add` and `0 to destroy`. If it does, run:
+
+```bash
+terraform apply taskboard.tfplan
+```
+
+- The pipeline still deploys new versions. Terraform ignores the image and the app's
+  environment variables, so it does not undo a deployment.
+- `prevent_destroy` stops Terraform from deleting the live app by mistake.
+- The state file is not committed, because it can contain sensitive values. If it is
+  lost, running the steps above imports the resources again.
+
+### Clean up
+
 To delete everything:
 
 ```bash
@@ -133,6 +163,7 @@ This is a demo project, so a few things are kept simple on purpose:
 ```
 .github/workflows/   CI/CD pipeline
 infra/               Azure setup and cleanup scripts
+infra/terraform/     Azure resources as Terraform code
 monitoring/          Prometheus config and Grafana dashboard
 screenshots/         Images used in this README
 src/                 Express server and frontend
